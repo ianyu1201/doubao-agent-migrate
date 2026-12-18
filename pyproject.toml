@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling==1.29.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "wb2doubao"
+version = "0.4.0"
+description = "WorkBuddy 到豆包工作的本地交接工具"
+requires-python = ">=3.11"
+dependencies = ["PyYAML==6.0.3", "markdown-it-py==4.0.0", "jsonschema==4.26.0"]
+
+[project.scripts]
+wb2doubao = "wb2doubao.cli:main"
+wb2doubao-mcp = "wb2doubao.mcp_server:main"
+
+[dependency-groups]
+dev = ["pytest==9.0.2"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wb2doubao"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"schemas" = "wb2doubao/data/schemas"
+"examples" = "wb2doubao/data/examples"
+
+[tool.hatch.build.targets.sdist]
+include = ["/README.md", "/SECURITY.md", "/CONTRIBUTING.md", "/src", "/wb2doubao", "/pyproject.toml", "/uv.lock", "/examples", "/schemas", "/tests", "/docs", "/skills", "/scripts", "/.github", "/.gitignore"]

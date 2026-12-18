@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -x "$root/.venv/bin/python" ]; then
+    exec "$root/.venv/bin/python" -m wb2doubao.cli "$@"
+fi
+printf '%s\n' '缺少本地运行环境。请安装 Python 3.11+ 和 uv，然后在工具目录执行 uv sync --locked。' >&2
+exit 5

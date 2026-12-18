@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "schedules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "cycle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "next_run": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "location": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "output_role": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "dedupe_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "name",
+          "cycle",
+          "timezone",
+          "next_run",
+          "location",
+          "output_role",
+          "dedupe_key",
+          "owner",
+          "dependencies"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 100
+    }
+  },
+  "required": [
+    "version",
+    "schedules"
+  ],
+  "additionalProperties": false
+}

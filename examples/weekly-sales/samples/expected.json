@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "cases": [
+    {"id":"normal","result":{"status":"ok","count":1,"amount":"100.00","anomalies":[],"sent":false,"report":"单数：1 单\n金额：100.00 元\n异常：无"}},
+    {"id":"missing-status","result":{"status":"missing_fields","missing":["status"],"sent":false}},
+    {"id":"varied","result":{"status":"ok","count":2,"amount":"13.00","anomalies":["M 待核实","N 待核实"],"sent":false,"report":"单数：2 单\n金额：13.00 元\n异常：M 待核实、N 待核实"}}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "connectors": [{
+    "name": "虚构销售表",
+    "actions": [
+      {"name":"读取订单","type":"read","scope":"仅样例表","input":"周范围","output":"订单快照","fallback":"用脱敏 CSV 临时替代","authorization":"approved_source_only"},
+      {"name":"写入草稿","type":"write","scope":"未批准","input":"周报汇总","output":"草稿记录","fallback":"留在会话内","authorization":"unapproved"},
+      {"name":"发送周报","type":"send","scope":"未批准","input":"已审核周报","output":"发送回执","fallback":"交人工处理","authorization":"unapproved"}
+    ]
+  }]
+}
