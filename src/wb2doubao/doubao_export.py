@@ -1691,6 +1691,12 @@ def format_human(output: dict) -> str:
             lines.append("结构校验通过。")
         return "\n".join(lines) + "\n"
 
+    if stage == "doubao_contract_skill_recorded":
+        return (
+            f"已将客户端云上传的技能包 URL 写入 {output['jsonl']}（动作：{output['action']}，"
+            f"unique_id={output['unique_id']}，URL 已按契约隐藏）。\n"
+        )
+
     if stage == "doubao_contract_guide":
         return output["guide"]
 
@@ -1702,6 +1708,73 @@ def format_human(output: dict) -> str:
 # ---------------------------------------------------------------------------
 # CLI 参数配置与分派（供 wb2doubao 主 CLI 与独立 wb_export.py 共用）
 # ---------------------------------------------------------------------------
+
+def record_uploaded_skill_url(
+    directory_raw: str | Path,
+    zip_url: str,
+    *,
+    overwrite: bool = False,
+) -> tuple[int, dict]:
+    """在豆包客户端完成 workbuddy-skills.zip 云上传后，将真实非空 zip_url 原子写入 skill 单例记录。"""
+    directory = safe_path(directory_raw)
+    assert_no_symlink_chain(directory)
+    if not directory.is_dir():
+        raise ExportError(f"导出目录不存在：{directory}")
+    zip_path = directory / SKILL_ZIP_NAME
+    if not zip_path.is_file():
+        raise ExportError(f"导出目录缺少 {SKILL_ZIP_NAME}，无法登记 skill 记录")
+    zip_problems = validate_skill_zip_file(zip_path)
+    if zip_problems:
+        raise ExportError("；".join(zip_problems))
+    if not isinstance(zip_url, str) or not zip_url.strip():
+        raise ExportError("zip_url 不能为空（必须来自豆包客户端云文件上传返回的真实 URL）")
+    if zip_url != zip_url.strip() or "\n" in zip_url or "\r" in zip_url:
+        raise ExportError("zip_url 包含非法空白或换行符")
+    if not (zip_url.startswith("https://") or zip_url.startswith("http://")):
+        raise ExportError("zip_url 必须是客户端云上传返回的 http(s) URL，禁止写入本地路径或占位符")
+
+    uid = str(now_ms())
+    record = {
+        "item_type": "skill",
+        "skill_config": {
+            "unique_id": uid,
+            "zip_url": zip_url,
+        },
+    }
+    jsonl_path = directory / IMPORT_JSONL_NAME
+    action, _ = upsert_partition(
+        jsonl_path,
+        "skill",
+        [record],
+        singleton=True,
+        overwrite=overwrite,
+    )
+    # 同步刷新 export-report.json 中的 JSONL 哈希，绝不写入 zip_url
+    report_path = directory / REPORT_NAME
+    if report_path.is_file():
+        rep = parse_json_object(read_strict_utf8(report_path), REPORT_NAME)
+        parsed_lines = parse_jsonl_package(jsonl_path)
+        files = [f for f in rep.get("files", []) if isinstance(f, dict) and f.get("name") != IMPORT_JSONL_NAME]
+        files.append(
+            {
+                "name": IMPORT_JSONL_NAME,
+                "sha256": sha256_file(jsonl_path),
+                "lines": len(parsed_lines),
+            }
+        )
+        rep["files"] = files
+        rep.setdefault("records", {})["skill"] = 1
+        rep.setdefault("actions", {})["skill"] = action
+        write_private_atomic(report_path, (json_dumps_compact(rep) + "\n").encode("utf-8"))
+
+    return 0, {
+        "stage": "doubao_contract_skill_recorded",
+        "dir": str(directory),
+        "jsonl": IMPORT_JSONL_NAME,
+        "action": action,
+        "unique_id": uid,
+    }
+
 
 def register_subcommands(parent_parser: argparse.ArgumentParser, *, standalone: bool = False) -> None:
     default_source = str(Path.home() / ".workbuddy")
@@ -1776,6 +1849,16 @@ def register_subcommands(parent_parser: argparse.ArgumentParser, *, standalone: 
     if standalone:
         p_validate.add_argument("--json", action="store_true")
 
+    p_record = sub.add_parser(
+        "record-skill-url",
+        help="将豆包客户端云上传 workbuddy-skills.zip 返回的真实 URL 原子写入 JSONL skill 记录",
+    )
+    p_record.add_argument("--dir", required=True, help="已生成 workbuddy-skills.zip 的导出目录")
+    p_record.add_argument("--zip-url", required=True, help="豆包客户端云上传返回的真实非空 URL")
+    p_record.add_argument("--overwrite", action="store_true", help="替换已存在的 skill 单例记录")
+    if standalone:
+        p_record.add_argument("--json", action="store_true")
+
     p_guide = sub.add_parser("guide", help="查看后续导入豆包的官方路径与手动兜底说明")
     if standalone:
         p_guide.add_argument("--json", action="store_true")
@@ -1796,6 +1879,8 @@ def dispatch_action(args: argparse.Namespace, *, machine: bool = False) -> tuple
         return 0, guide_payload()
     if action == "validate":
         return validate_package(args.dir)
+    if action == "record-skill-url":
+        return record_uploaded_skill_url(args.dir, args.zip_url, overwrite=args.overwrite)
     if action == "export":
         try:
             only = parse_only_assets(args.only)
@@ -1851,7 +1936,7 @@ def main(argv: list[str] | None = None) -> int:
     cleaned: list[str] = []
     idx = 0
     seen_sub = False
-    subcommands = {"discover", "export", "validate", "guide"}
+    subcommands = {"discover", "export", "validate", "record-skill-url", "guide"}
     while idx < len(raw_args):
         token = raw_args[idx]
         if token in subcommands:

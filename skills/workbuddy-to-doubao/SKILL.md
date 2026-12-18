@@ -83,16 +83,27 @@ metadata:
 
 确认 `ok: true`（JSONL 满足无 BOM UTF-8、LF 结尾、紧凑单行对象、单例/分区唯一性与字段白名单；ZIP 顶层包含每个技能的 `<技能名>/SKILL.md` 且不含 `.DS_Store` / `__MACOSX`；产物哈希与 `export-report.json` 一致）。校验未通过前不得向用户宣称迁移包可用。
 
-### 5. 说明导入豆包的收尾路径
+### 5. 完成导入豆包收尾（按宿主能力自动分流）
+
+先查看导入指引：
 
 ```bash
 /usr/bin/python3 "<技能目录>/scripts/wb_export.py" guide
 ```
 
-必须向用户明确区分 **“本地导出完成 ≠ 已导入豆包工作”**，并按 `references/contract.md` 说明三条官方/手动收尾路径：
-1. **豆包工作原生 UI（优先）**：「设置 → 数据管理 → 数据导入与同步」（若已支持 WorkBuddy 则直接导入，或点击「导入其他 AI 应用 → 去对话中导入」）；
-2. **豆包客户端「AI资产导入豆包」插件**：仅当客户端上下文真实存在该插件时，经官方云上传取得 `zip_url`（写入 `skill` 记录）与 `asset_url`，以 `source_product=105` 调用插件落库；插件不可用时立即停止自动导入；
-3. **手动兜底**：解压 `workbuddy-skills.zip` 按技能导入豆包技能管理；由用户本人审阅 `workbuddy-import.jsonl` 后复制记忆与自定义指令；在豆包连接器/MCP 设置中重新填写 HTTP MCP 地址并完成业务授权。
+必须明确区分 **“本地导出完成 ≠ 已导入豆包工作”**，并按当前宿主环境选择以下收尾路径：
+
+1. **当前运行在豆包客户端且具备「AI资产导入豆包」插件 + 云文件上传能力时**：
+   - 先预检客户端上下文中是否存在名为 `AI资产导入豆包` 的插件；若未安装，提示 `请先安装【AI资产导入豆包】插件后重试。` 并转入下方路径 2 或 3，绝不伪造调用；
+   - 若存在 `workbuddy-skills.zip`，调用豆包客户端云文件上传能力上传该 ZIP，拿到真实非空 URL 后执行原子写入并复验（脚本不会在日志中打印该 URL）：
+     ```bash
+     /usr/bin/python3 "<技能目录>/scripts/wb_export.py" record-skill-url \
+       --dir "$OUT_DIR" --zip-url "$UPLOADED_ZIP_URL" --json
+     /usr/bin/python3 "<技能目录>/scripts/wb_export.py" validate --dir "$OUT_DIR" --json
+     ```
+   - 调用客户端云文件上传能力上传通过校验的 `workbuddy-import.jsonl` 取得 `asset_url`，由豆包客户端上下文读取 `pc_uuid`（不打印、不落盘），以 `source_product=105`、本次实际导出的 `asset_types`（技能 `1`、MCP `2`、指令 `3`、记忆 `4`）、`session_url_list=[]`、`next_asset_cursors=[]` 调用 `AI资产导入豆包` 完成最终落库。
+2. **豆包工作原生 UI 通道**：打开豆包工作 `设置 → 数据管理 → 数据导入与同步`（若已支持识别 WorkBuddy 则按界面导入，或点击「导入其他 AI 应用 → 去对话中导入」）。
+3. **手动兜底（无插件或外部终端运行）**：解压 `workbuddy-skills.zip` 按技能导入豆包「插件·技能·连接器」；由用户本人审阅 `workbuddy-import.jsonl` 后复制记忆与自定义指令；在豆包连接器/MCP 设置中重新填写 HTTP MCP 地址并完成业务授权。
 
 ## 输出目录结构
 

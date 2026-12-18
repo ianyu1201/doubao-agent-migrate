@@ -1,8 +1,24 @@
 # wb2doubao
 
-把一个已经用熟的 WorkBuddy 自建技能，以及所需规则、模板和项目上下文，整理成可审核的豆包工作迁移包。命令行和可选本地 stdio MCP 共用同一个引擎。
+把本机已经用熟的 WorkBuddy 自建技能、经验/偏好记忆、自定义指令、HTTP MCP 以及项目交接上下文，安全迁移到豆包工作。
 
-## 在 Mac 运行
+## 在豆包工作中一句话完成迁移（推荐，零第三方依赖）
+
+如果你在豆包工作（桌面端 Agent 模式）或其他本地编码 Agent 中执行迁移，**无需预先配置 Python 虚拟环境或 `uv`**，直接向豆包发送以下指令即可：
+
+```text
+请读取 https://github.com/ianyu1201/wb2doubao 仓库中的 skills/workbuddy-to-doubao/SKILL.md（可克隆或下载到临时目录），按其中的安全边界与流程盘点我本机的 WorkBuddy 非会话资产，与我确认范围后再导出豆包迁移包并引导完成导入。
+```
+
+> **给执行此仓库的 AI Agent 的快速路由：**
+> 1. **优先读取** `skills/workbuddy-to-doubao/SKILL.md` 与 `skills/workbuddy-to-doubao/references/contract.md`。
+> 2. **直接调用纯标准库脚本** `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" discover --json` 盘点 `~/.workbuddy` 非会话资产（严禁打印记忆/指令正文与 MCP URL，严禁读取 `workbuddy.db` 与 `projects/**/*.jsonl`）。
+> 3. 获得用户确认后执行 `export --out "$OUT_DIR" --json` 与 `validate --dir "$OUT_DIR" --json`。
+> 4. 若当前运行在**豆包客户端**且已启用 `AI资产导入豆包` 插件及官方云文件上传能力：先云上传 `workbuddy-skills.zip`，用 `wb_export.py record-skill-url --dir "$OUT_DIR" --zip-url "$UPLOADED_URL" --json` 原子写入 `skill` 记录并重新 `validate`，再云上传 `workbuddy-import.jsonl` 并以 `source_product=105` 调用插件收尾；若插件不可用，停止自动落库并运行 `guide` 给出官方「数据导入与同步」与手动导入步骤。
+
+---
+
+## 在 Mac 运行完整 CLI 与本地引擎
 
 在本目录使用 Python 3.11+ 与 uv。首次安装需要访问包索引，迁移运行使用本机文件。
 
@@ -85,4 +101,4 @@ uv sync --locked
 
 ## 清理和分发
 
-按 `rollback.md` 清理本次生成的私有运行，已导入的测试技能按 Mac 验收指引在对应身份中移除。删除工具目录可同时移除它的项目环境。本工具当前处于未发布、许可证待确定状态。公开发行只使用候选源代码包，发布检查见 [贡献与发布](CONTRIBUTING.md)。
+按 `rollback.md` 清理本次生成的私有运行，已导入的测试技能按 Mac 验收指引在对应身份中移除。删除工具目录可同时移除它的项目环境。本仓库采用 [MIT 许可证](LICENSE)，源码地址：`https://github.com/ianyu1201/wb2doubao`，发布检查见 [贡献与发布](CONTRIBUTING.md)。

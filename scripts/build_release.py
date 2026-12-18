@@ -11,7 +11,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-TOP = ("README.md", "SECURITY.md", "CONTRIBUTING.md", "pyproject.toml", "uv.lock",
+TOP = ("LICENSE", "README.md", "SECURITY.md", "CONTRIBUTING.md", "pyproject.toml", "uv.lock",
        "wb2doubao", ".gitignore", ".github/workflows/ci.yml")
 PUBLIC = ("docs", "schemas", "skills/wb2doubao", "skills/workbuddy-to-doubao",
           "src/wb2doubao", "tests", "scripts",

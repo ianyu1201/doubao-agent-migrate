@@ -47,7 +47,7 @@ def run_wb_cli(*args: str | Path, expected: int | None = 0):
 def fake_wb(tmp_path: Path):
     wb = tmp_path / ".workbuddy"
     out = tmp_path / "export-out"
-    guid1 = "ba96068e-9598-4cd0-85de-c1d2e53f3666"
+    guid1 = "00000000-1111-2222-3333-444444444444"
 
     # 会话数据库与会话事件流（哨兵文件，导出器严禁读取或拷贝）
     write_item(wb / "workbuddy.db", b"\x00SQLITE_PRIVATE_SESSION_DO_NOT_READ_SECRET_991")
@@ -496,6 +496,37 @@ def test_standalone_skill_bundle_release_and_system_python_execution(tmp_path):
         check=True,
     )
     assert json.loads(val_proc.stdout)["ok"] is True
+
+    # 测试云上传后原子写入 skill 记录且输出不回显敏感 URL
+    secret_upload_url = "https://cloud-upload.example.invalid/signed/skills-999.zip"
+    rec_proc = subprocess.run(
+        [
+            python_bin,
+            str(script),
+            "record-skill-url",
+            "--dir",
+            str(out),
+            "--zip-url",
+            secret_upload_url,
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=True,
+    )
+    assert secret_upload_url not in rec_proc.stdout
+    assert secret_upload_url not in (out / "export-report.json").read_text("utf-8")
+    val_after = subprocess.run(
+        [python_bin, str(script), "validate", "--dir", str(out), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=True,
+    )
+    val_payload = json.loads(val_after.stdout)
+    assert val_payload["ok"] is True
+    assert val_payload["summary"]["item_counts"]["skill"] == 1
 
     guide_proc = subprocess.run(
         [python_bin, str(script), "guide"],
