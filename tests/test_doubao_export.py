@@ -600,3 +600,66 @@ def test_interactive_tty_requires_yes_confirmation(tmp_path):
     assert run_in_pty(b"yes\n") == 0
     assert (out / "workbuddy-import.jsonl").is_file()
 
+
+def test_install_local_fallback_safe_non_overwrite_and_handover(fake_wb, tmp_path):
+    wb, out, _ = fake_wb
+    run_wb_cli("export", "--source", wb, "--out", out, expected=0)
+
+    target_skills = tmp_path / "DoubaoWork" / "skills"
+    # 预先放一个已有技能目录，验证默认跳过不覆盖
+    existing_skill = target_skills / "buddy-alpha"
+    write_item(existing_skill / "SKILL.md", "EXISTING_KEEP_ME")
+
+    # 1. 禁止安装到 Application Support 私有目录或代码仓库内（退出码 4）
+    run_wb_cli(
+        "install-local",
+        "--dir", out,
+        "--target-skills-dir", tmp_path / "Library" / "Application Support" / "DoubaoWork" / "skills",
+        expected=4,
+    )
+    run_wb_cli(
+        "install-local",
+        "--dir", out,
+        "--target-skills-dir", ROOT / "tmp-skills-dest",
+        expected=4,
+    )
+
+    # 2. 默认安装：已有 buddy-alpha 保留跳过，新技能 connector-westock-mcp 成功安装
+    code, res, _ = run_wb_cli(
+        "install-local",
+        "--dir", out,
+        "--target-skills-dir", target_skills,
+        expected=0,
+    )
+    assert code == 0
+    assert res["installed_skills"] == ["connector-westock-mcp"]
+    assert res["skipped_existing_skills"] == ["buddy-alpha"]
+    assert (existing_skill / "SKILL.md").read_text("utf-8") == "EXISTING_KEEP_ME"
+    assert (target_skills / "connector-westock-mcp" / "SKILL.md").is_file()
+    assert res["memory_and_handbook_count"] == 5  # 3 经验 + 1 偏好 + 1 指令
+    # stdout JSON 绝不泄露记忆或指令正文
+    res_dump = json.dumps(res, ensure_ascii=False)
+    assert "PRIVATE_MEM_TEXT" not in res_dump
+    assert "PRIVATE_SOUL_TEXT" not in res_dump
+    assert "PRIVATE_PROMPT_TEXT" not in res_dump
+
+    handover_path = Path(res["handover_file"])
+    assert handover_path.is_file()
+    assert handover_path.stat().st_mode & 0o777 == 0o600
+    handover_text = handover_path.read_text("utf-8")
+    assert "PRIVATE_MEM_TEXT" in handover_text
+    assert "PRIVATE_SOUL_TEXT" in handover_text
+    assert "PRIVATE_PROMPT_TEXT" in handover_text
+
+    # 3. 显式 --overwrite 才替换已有同名技能
+    _, res_ov, _ = run_wb_cli(
+        "install-local",
+        "--dir", out,
+        "--target-skills-dir", target_skills,
+        "--overwrite",
+        expected=0,
+    )
+    assert set(res_ov["installed_skills"]) == {"buddy-alpha", "connector-westock-mcp"}
+    assert "Alpha" in (existing_skill / "SKILL.md").read_text("utf-8")
+
+

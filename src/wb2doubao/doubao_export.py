@@ -46,6 +46,7 @@ MEMORY_PARTITIONS = ("all", "experience", "preference")
 IMPORT_JSONL_NAME = "workbuddy-import.jsonl"
 SKILL_ZIP_NAME = "workbuddy-skills.zip"
 REPORT_NAME = "export-report.json"
+MEMORY_HANDOVER_NAME = "handover-memory-and-handbook.md"
 
 ALLOWED_ITEM_TYPES = {"skill", "mcp", "agents_md", "memory", "project"}
 SINGLETON_ITEM_TYPES = {"agents_md", "skill"}
@@ -1697,6 +1698,23 @@ def format_human(output: dict) -> str:
             f"unique_id={output['unique_id']}，URL 已按契约隐藏）。\n"
         )
 
+    if stage == "doubao_contract_local_installed":
+        lines.append(f"本地技能目标目录：{output['target_skills_dir']}")
+        if output.get("installed_skills"):
+            lines.append(
+                f"已安装技能（{len(output['installed_skills'])} 个）："
+                + "、".join(output["installed_skills"])
+            )
+        if output.get("skipped_existing_skills"):
+            lines.append(
+                "已存在跳过（未覆盖）：" + "、".join(output["skipped_existing_skills"])
+            )
+        if output.get("handover_file"):
+            lines.append(
+                f"记忆/指令可粘贴文档：{output['handover_file']}（共 {output.get('memory_and_handbook_count', 0)} 条，正文未在终端打印）"
+            )
+        return "\n".join(lines) + "\n"
+
     if stage == "doubao_contract_guide":
         return output["guide"]
 
@@ -1773,6 +1791,181 @@ def record_uploaded_skill_url(
         "jsonl": IMPORT_JSONL_NAME,
         "action": action,
         "unique_id": uid,
+    }
+
+
+def _detect_default_doubao_skills_dir() -> Path:
+    """优先定位独立豆包工作企业端的 ~/DoubaoWork/skills，其次 ~/Doubao/skills。"""
+    home = Path.home()
+    for candidate in (home / "DoubaoWork" / "skills", home / "Doubao" / "skills"):
+        if candidate.parent.is_dir():
+            return safe_path(candidate)
+    return safe_path(home / "DoubaoWork" / "skills")
+
+
+def install_local_fallback(
+    directory_raw: str | Path,
+    *,
+    target_skills_dir: str | Path | None = None,
+    overwrite: bool = False,
+) -> tuple[int, dict]:
+    """
+    外部企业租户无法使用字节内部云端落库插件时的本地安全降级收尾：
+      1. 校验 workbuddy-skills.zip，将各技能目录原子安装到用户公开技能目录（默认 ~/DoubaoWork/skills），
+         默认跳过已存在的同名目录（绝不静默覆盖，绝不触碰 Application Support 私有数据库）；
+      2. 若存在记忆或自定义指令记录，在私有导出目录内生成 handover-memory-and-handbook.md（0600），
+         绝不在 stdout 或报告中打印正文内容。
+    """
+    import shutil
+    import tempfile
+
+    directory = safe_path(directory_raw)
+    assert_no_symlink_chain(directory)
+    if not directory.is_dir():
+        raise ExportError(f"导出目录不存在：{directory}")
+
+    skills_dest = (
+        safe_path(target_skills_dir)
+        if target_skills_dir
+        else _detect_default_doubao_skills_dir()
+    )
+    repo_root = _detect_repo_root()
+    if repo_root is not None and (
+        _overlaps(repo_root, skills_dest) or _overlaps(skills_dest, repo_root)
+    ):
+        raise ContractPolicyError("目标技能安装目录不得位于 wb2doubao 代码仓库内")
+    if any(_casefold_key(part) == "application support" for part in skills_dest.parts):
+        raise ContractPolicyError("禁止直接写入 Application Support 私有配置目录")
+    assert_no_symlink_chain(skills_dest)
+
+    zip_path = directory / SKILL_ZIP_NAME
+    jsonl_path = directory / IMPORT_JSONL_NAME
+    installed_skills: list[str] = []
+    skipped_existing: list[str] = []
+
+    if zip_path.exists():
+        assert_no_symlink_chain(zip_path)
+        zip_problems = validate_skill_zip_file(zip_path)
+        if zip_problems:
+            raise ExportError("；".join(zip_problems))
+        skills_dest.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            members = zf.namelist()
+            skill_names = sorted(
+                {
+                    PurePosixPath(name).parts[0]
+                    for name in members
+                    if len(PurePosixPath(name).parts) == 2
+                    and PurePosixPath(name).parts[1] == "SKILL.md"
+                }
+            )
+            for skill_name in skill_names:
+                dest_skill = skills_dest / skill_name
+                if dest_skill.is_symlink():
+                    raise ContractPolicyError(f"目标技能位置是符号链接，拒绝写入：{skill_name}")
+                if dest_skill.exists() and not overwrite:
+                    skipped_existing.append(skill_name)
+                    continue
+                with tempfile.TemporaryDirectory(
+                    prefix=f".install-{skill_name}-", dir=skills_dest
+                ) as stage_dir:
+                    stage_skill = Path(stage_dir) / skill_name
+                    stage_skill.mkdir(parents=True, exist_ok=True)
+                    prefix = skill_name + "/"
+                    for member in members:
+                        if not member.startswith(prefix) or member.endswith("/"):
+                            continue
+                        rel_parts = PurePosixPath(member).parts[1:]
+                        target_file = stage_skill.joinpath(*rel_parts)
+                        target_file.parent.mkdir(parents=True, exist_ok=True)
+                        target_file.write_bytes(zf.read(member))
+                    if not (stage_skill / "SKILL.md").is_file():
+                        raise ExportError(f"解压后缺少顶层 {skill_name}/SKILL.md")
+                    if dest_skill.exists():
+                        backup = skills_dest / f".backup-{skill_name}-{os.getpid()}"
+                        if backup.exists():
+                            shutil.rmtree(backup)
+                        os.replace(dest_skill, backup)
+                        try:
+                            os.replace(stage_skill, dest_skill)
+                        except Exception:
+                            os.replace(backup, dest_skill)
+                            raise
+                        shutil.rmtree(backup, ignore_errors=True)
+                    else:
+                        os.replace(stage_skill, dest_skill)
+                installed_skills.append(skill_name)
+
+    handover_file: str | None = None
+    mem_handbook_count = 0
+    if jsonl_path.exists():
+        records = parse_jsonl_package(jsonl_path)
+        exp_items: list[str] = []
+        pref_items: list[str] = []
+        handbook_items: list[str] = []
+        for _, obj in records:
+            item_type = obj.get("item_type")
+            if item_type == "memory":
+                cfg = obj.get("memory_config") or {}
+                if cfg.get("type") == 2 and isinstance(cfg.get("experience"), dict):
+                    content = cfg["experience"].get("content", "")
+                    if content:
+                        exp_items.append(content)
+                elif cfg.get("type") == 1 and isinstance(cfg.get("preference"), dict):
+                    content = cfg["preference"].get("content", "")
+                    if content:
+                        pref_items.append(content)
+            elif item_type == "agents_md":
+                cfg = obj.get("agents_md_config") or {}
+                content = cfg.get("content", "")
+                if content:
+                    handbook_items.append(content)
+
+        mem_handbook_count = len(exp_items) + len(pref_items) + len(handbook_items)
+        if mem_handbook_count > 0:
+            md_sections = [
+                "# WorkBuddy 记忆与自定义指令交接清单",
+                "",
+                "本文件由本地导出包自动整理生成（仅存放在本机私有目录，未上传或打印至日志）。",
+                "当云端自动导入通道受租户权限限制时，可通过豆包内置记忆能力写入，或由本人直接粘贴至豆包「记忆 / 自定义指令」设置中。",
+                "",
+            ]
+            if pref_items:
+                md_sections.append("## 一、个人偏好记忆（SOUL.md）")
+                md_sections.append("")
+                for idx, text in enumerate(pref_items, start=1):
+                    md_sections.append(f"### 偏好 {idx}")
+                    md_sections.append("")
+                    md_sections.append(text)
+                    md_sections.append("")
+            if exp_items:
+                md_sections.append("## 二、经验记忆（memory/*.md）")
+                md_sections.append("")
+                for idx, text in enumerate(exp_items, start=1):
+                    md_sections.append(f"### 经验 {idx}")
+                    md_sections.append("")
+                    md_sections.append(text)
+                    md_sections.append("")
+            if handbook_items:
+                md_sections.append("## 三、自定义指令（customPrompt）")
+                md_sections.append("")
+                for text in handbook_items:
+                    md_sections.append(text)
+                    md_sections.append("")
+            handover_path = directory / MEMORY_HANDOVER_NAME
+            write_private_atomic(
+                handover_path, ("\n".join(md_sections).rstrip() + "\n").encode("utf-8")
+            )
+            handover_file = str(handover_path)
+
+    return 0, {
+        "stage": "doubao_contract_local_installed",
+        "dir": str(directory),
+        "target_skills_dir": str(skills_dest),
+        "installed_skills": installed_skills,
+        "skipped_existing_skills": skipped_existing,
+        "handover_file": handover_file,
+        "memory_and_handbook_count": mem_handbook_count,
     }
 
 
@@ -1859,6 +2052,20 @@ def register_subcommands(parent_parser: argparse.ArgumentParser, *, standalone: 
     if standalone:
         p_record.add_argument("--json", action="store_true")
 
+    p_install = sub.add_parser(
+        "install-local",
+        help="将已校验的技能包安全安装到 ~/DoubaoWork/skills（不覆盖已有同名目录）并整理记忆交接文件",
+    )
+    p_install.add_argument("--dir", required=True, help="已生成并校验通过的导出目录")
+    p_install.add_argument(
+        "--target-skills-dir",
+        default=None,
+        help="目标本地技能目录（默认自动选用 ~/DoubaoWork/skills 或 ~/Doubao/skills）",
+    )
+    p_install.add_argument("--overwrite", action="store_true", help="替换目标目录中已存在的同名技能")
+    if standalone:
+        p_install.add_argument("--json", action="store_true")
+
     p_guide = sub.add_parser("guide", help="查看后续导入豆包的官方路径与手动兜底说明")
     if standalone:
         p_guide.add_argument("--json", action="store_true")
@@ -1881,6 +2088,12 @@ def dispatch_action(args: argparse.Namespace, *, machine: bool = False) -> tuple
         return validate_package(args.dir)
     if action == "record-skill-url":
         return record_uploaded_skill_url(args.dir, args.zip_url, overwrite=args.overwrite)
+    if action == "install-local":
+        return install_local_fallback(
+            args.dir,
+            target_skills_dir=args.target_skills_dir,
+            overwrite=args.overwrite,
+        )
     if action == "export":
         try:
             only = parse_only_assets(args.only)
@@ -1936,7 +2149,7 @@ def main(argv: list[str] | None = None) -> int:
     cleaned: list[str] = []
     idx = 0
     seen_sub = False
-    subcommands = {"discover", "export", "validate", "record-skill-url", "guide"}
+    subcommands = {"discover", "export", "validate", "record-skill-url", "install-local", "guide"}
     while idx < len(raw_args):
         token = raw_args[idx]
         if token in subcommands:

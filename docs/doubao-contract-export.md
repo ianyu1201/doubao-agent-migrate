@@ -58,15 +58,14 @@
 /usr/bin/python3 "<技能目录>/scripts/wb_export.py" validate --dir "$OUT_DIR" --json
 ```
 
-用户只需在支持本地 Skill 的 Agent 中说一句：“请按 `workbuddy-to-doubao` 技能盘点并导出我的 WorkBuddy 技能和记忆迁移包”，即可按“只读盘点 → 确认范围 → 本地导出 → 结构校验 → 导入指引”五步完成准备。
+用户只需在豆包工作或支持本地 Skill 的 Agent 中说一句：“请通过 https://github.com/ianyu1201/wb2doubao 仓库完成我本机智能体迁移”，即可免弹窗一键完成“全量盘点 → 本地导出 → 契约校验 → 自动导入/本地安全降级安装”。
 
-## 导入豆包工作的三条收尾路径
+## 导入豆包工作的自动分流与收尾路径
 
-本地包通过 `validate` 后，按当前客户端能力选择收尾方式：
+本地包通过 `validate` 后，按当前客户端与租户权限自动分流：
 
-1. **官方 UI 通道（优先）**：打开豆包工作 `设置 → 数据管理 → 数据导入与同步`。若客户端已支持识别 WorkBuddy，优先走原生界面导入；若显示「导入其他 AI 应用 → 去对话中导入」，进入官方导入对话。
-2. **官方「AI资产导入豆包」插件通道**：仅当豆包客户端会话中已安装并启用 `AI资产导入豆包` 插件时，由客户端云文件上传能力先上传 `workbuddy-skills.zip` 并将返回的真实非空 `zip_url` 写入 `skill` 单例记录，再校验上传 `workbuddy-import.jsonl` 作为 `asset_url`，由客户端上下文解析 `pc_uuid` 后以 `source_product=105` 调用插件完成落库。**若插件未安装或不可用，必须停止自动导入，不得用其他插件、本地数据库写入或逆向接口替代。**
-3. **手动兜底通道（插件不可用时）**：
-   - **技能**：将 `workbuddy-skills.zip` 解压出各个 `<技能名>/` 目录（或使用 `./wb2doubao migrate` 生成单技能 ZIP），在豆包工作「插件·技能·连接器」中本地导入；
-   - **记忆与自定义指令**：由用户本人打开本地 `workbuddy-import.jsonl` 核对内容后，复制到豆包对应的记忆或自定义指令设置；
-   - **连接器 MCP**：在豆包连接器/MCP 设置中重新填写 HTTP 服务地址并完成业务系统授权。
+1. **官方「AI资产导入豆包」插件通道（字节内部企业租户优先）**：若当前运行在豆包客户端且插件可用，先云上传 `workbuddy-skills.zip` 并执行 `record-skill-url` 写入 `skill` 单例记录，再云上传 `workbuddy-import.jsonl` 并以 `source_product=105` 调用插件落库。
+2. **外部企业租户自动降级（推荐，免手动折腾）**：若客户端插件返回外部租户受限（如 `asset import is only available to ByteDance enterprise accounts`）或无该插件，执行 `./wb2doubao doubao-export install-local --dir "$OUT_DIR" --json`（或独立脚本 `install-local`）：
+   - 自动将已校验的技能安全安装到 `~/DoubaoWork/skills/`（或 `~/Doubao/skills/`），默认跳过已存在同名目录、绝不触碰 `Application Support` 私有库；
+   - 在 `$OUT_DIR/` 私有目录生成 `handover-memory-and-handbook.md`（权限 `0600`），供豆包原生记忆工具写入或由用户直接粘贴至豆包记忆/指令设置。
+3. **官方 UI 与手动兜底**：也可在豆包工作 `设置 → 数据管理 → 数据导入与同步` 中导入标准迁移包，或在「插件·技能·连接器」中本地导入技能 ZIP、重新填写并授权 HTTP MCP。

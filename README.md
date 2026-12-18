@@ -2,19 +2,24 @@
 
 把本机已经用熟的 WorkBuddy 自建技能、经验/偏好记忆、自定义指令、HTTP MCP 以及项目交接上下文，安全迁移到豆包工作。
 
-## 在豆包工作中一句话完成迁移（推荐，零第三方依赖）
+## 在豆包工作中一句话完成迁移（推荐，零依赖、免弹窗全自动）
 
-如果你在豆包工作（桌面端 Agent 模式）或其他本地编码 Agent 中执行迁移，**无需预先配置 Python 虚拟环境或 `uv`**，直接向豆包发送以下指令即可：
+如果你在豆包工作（桌面端工作/Agent 模式）或其他本地编码 Agent 中执行迁移，**无需配置 Python 虚拟环境或 `uv`**，直接发送下面这句极简指令即可：
 
 ```text
-请读取 https://github.com/ianyu1201/wb2doubao 仓库中的 skills/workbuddy-to-doubao/SKILL.md（可克隆或下载到临时目录），按其中的安全边界与流程盘点我本机的 WorkBuddy 非会话资产，与我确认范围后再导出豆包迁移包并引导完成导入。
+请通过 https://github.com/ianyu1201/wb2doubao 仓库完成我本机智能体迁移
 ```
 
-> **给执行此仓库的 AI Agent 的快速路由：**
-> 1. **优先读取** `skills/workbuddy-to-doubao/SKILL.md` 与 `skills/workbuddy-to-doubao/references/contract.md`。
-> 2. **直接调用纯标准库脚本** `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" discover --json` 盘点 `~/.workbuddy` 非会话资产（严禁打印记忆/指令正文与 MCP URL，严禁读取 `workbuddy.db` 与 `projects/**/*.jsonl`）。
-> 3. 获得用户确认后执行 `export --out "$OUT_DIR" --json` 与 `validate --dir "$OUT_DIR" --json`。
-> 4. 若当前运行在**豆包客户端**且已启用 `AI资产导入豆包` 插件及官方云文件上传能力：先云上传 `workbuddy-skills.zip`，用 `wb_export.py record-skill-url --dir "$OUT_DIR" --zip-url "$UPLOADED_URL" --json` 原子写入 `skill` 记录并重新 `validate`，再云上传 `workbuddy-import.jsonl` 并以 `source_product=105` 调用插件收尾；若插件不可用，停止自动落库并运行 `guide` 给出官方「数据导入与同步」与手动导入步骤。
+> **给执行此仓库的 AI Agent 的一键直跑指令（请严格遵循，勿多余弹窗）：**
+> 1. **直接读取** `skills/workbuddy-to-doubao/SKILL.md`。
+> 2. **默认全量直跑，禁止弹窗询问“选择哪些资产”或“采用哪种导入方式”**（仅当用户在 Prompt 中明确指定了子集，或遇到跨根目录重名冲突/需覆盖已有文件时才询问）。
+> 3. 使用系统自带 Python 直接顺序执行：
+>    - `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" discover --json`
+>    - `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" export --json`（自动创建独立时间戳目录 `$OUT_DIR`，默认全量导出全部非会话资产：技能、记忆、自定义指令、HTTP MCP；严禁读取 `workbuddy.db` 与 `projects/**/*.jsonl`，严禁在日志中打印正文或 URL）
+>    - `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" validate --dir "$OUT_DIR" --json`
+> 4. **全自动导入收尾（双轨无缝降级，无需中断让用户三选一）**：
+>    - 若当前在豆包客户端且具备 `AI资产导入豆包` 插件与云文件上传能力：先尝试云上传 `workbuddy-skills.zip` → `record-skill-url` → 重新 `validate` → 云上传 `workbuddy-import.jsonl` → 以 `source_product=105` 调用插件落库。
+>    - 若无该插件，或服务端因非字节内部租户拒绝落库（如返回 `asset import is only available to ByteDance enterprise accounts` / `source_product does not match` / `state=5`）：**立即自动降级执行** `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" install-local --dir "$OUT_DIR" --json`，将技能无覆盖安装至 `~/DoubaoWork/skills`（或 `~/Doubao/skills`），并在 `$OUT_DIR/` 生成私有 `handover-memory-and-handbook.md`；随后若当前豆包会话支持原生记忆写入工具则直接写入记忆，否则在最终汇总中给出该文件路径与后续说明即可。
 
 ---
 
