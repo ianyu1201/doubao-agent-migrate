@@ -18,6 +18,10 @@ uv sync --locked
 
 获取本仓库后，在根目录运行 `uv run --locked wb2doubao agent`。一次选择技能、工作区记忆和已审核的交接来源，然后一次确认。只读盘点用 `./wb2doubao agent-inspect`。旧任务及工作模式用 `--exchange DIR` 纳入同一个计划。可核对工作区发现逻辑、目标限制和三项验收方法。 [整套 Agent 迁移](docs/agent-migration.md)
 
+## 导出豆包官方契约迁移包
+
+只读盘点本机 `~/.workbuddy` 的非会话资产（用户/连接器技能、经验记忆、`SOUL.md` 偏好、`customPrompt` 自定义指令与 HTTP MCP），在仓库外生成符合豆包公开迁移契约（`source_product=105`）的 `workbuddy-skills.zip` 与 `workbuddy-import.jsonl`。同时提供零第三方依赖的独立技能 `skills/workbuddy-to-doubao/`。本地导出不等于已落库豆包，也不读取会话数据库。 [豆包契约导出与导入收尾](docs/doubao-contract-export.md)
+
 ## 豆包工作测试安装
 
 使用 `./wb2doubao doubao-prepare --demo` 生成双技能虚构测试工程。已授权测试账号可用 `doubao-preview` 核对预览工程与账号后安装临时测试版。 [安装和目标验收](docs/doubao-target.md)
@@ -66,6 +70,13 @@ uv sync --locked
 | `attest --run DIR --asset ID --phase imported\|tested\|accepted --confirm ZIP_SHA256` | 单独记录使用者本人确认的阶段证据 |
 | `apply --run DIR` | 提示当前可使用的人工导入步骤 |
 | `migrate --live-test` | 报告目标试跑通道尚待验证 |
+| `doubao-export {discover,export,validate,guide}` | 按豆包官方契约（`source_product=105`）只读盘点、本地导出、校验非会话资产包及打印导入收尾指引 |
+| `doubao-prepare (--run DIR \| --demo)` | 从已确认批次生成豆包开发 CLI（`dbx`）私有技能预览工程 |
+| `doubao-preview --run DIR` | 核对测试账号指纹与预览工程哈希，确认后安装临时测试版 |
+| `agent-inspect [--workbuddy-home DIR]` | 只读定位 WorkBuddy 本机技能、记忆与工作区候选元数据 |
+| `agent [--exchange DIR]` | 整套 WorkBuddy Agent 批量交接向导与计划生成 |
+| `agent-verify --run DIR [--observed FILE]` | 核对整套 Agent 本地完整性与目标端三项实测观察 |
+| `runtime {deps,demo,catalog,start,...}` | 在本地或 stdio MCP 运行已确认批次的技能、记忆和任务进度 |
 | `approve-mcp --config FILE --plan-id PLAN_ID` | 本机终端人工确认，参见 [MCP 使用](docs/mcp.md) |
 
 `--json` 输出一个对象，向导提示走 stderr。退出码 **0** 为本次请求的阶段达成，**2** 为命令参数错误，**3** 为待确认、部分结果或对照失败，**4** 为策略拒绝，**5** 为运行失败。演示将待审核例子的隔离作为通过条件。真实打包含审核项时返回 3，已成功的产物仍可使用。

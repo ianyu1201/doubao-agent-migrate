@@ -86,6 +86,12 @@ def parser():
     target_preview.add_argument("--profile", help="已登录的隔离账号目录")
     target_preview.add_argument("--account", help="核对后确认的账号指纹")
     target_preview.add_argument("--confirm", help="核对后确认的预览工程 SHA-256")
+    contract_export = commands.add_parser("doubao-export", help="按豆包官方迁移契约本地导出非会话资产包")
+    contract_export.add_argument("--source", dest="_top_source", metavar="DIR", default=None,
+                                 help="WorkBuddy 根目录（默认 ~/.workbuddy）")
+    from .doubao_export import register_subcommands as export_options
+
+    export_options(contract_export, standalone=False)
     pack = commands.add_parser("pack", help="按确认的计划生成私有包")
     pack.add_argument("--plan", required=True)
     pack.add_argument("--confirm", required=True, metavar="PLAN_ID")
@@ -285,7 +291,18 @@ def demo(out):
     return (0 if result["passed"] else 5), output
 
 
-def dispatch(args):
+def dispatch(args, *, machine=False):
+    if args.command == "doubao-export":
+        from . import doubao_export
+
+        try:
+            return doubao_export.dispatch_action(args, machine=machine)
+        except doubao_export.ArgumentValueError as exc:
+            return 2, {"stage": "argument_error", "error": str(exc)}
+        except doubao_export.ContractPolicyError as exc:
+            raise p.PolicyError(str(exc)) from exc
+        except doubao_export.ExportError as exc:
+            raise p.InputError(str(exc)) from exc
     if args.command == "doctor":
         result = doctor(probe_lark=args.probe_lark, probe_codebuddy=args.probe_codebuddy)
         if args.probe_doubao_version and not args.doubao_dist:
@@ -372,6 +389,17 @@ def human(output):
     if "error" in output:
         print(output["error"], file=sys.stderr)
         return
+    if str(output.get("stage", "")).startswith("doubao_contract_"):
+        from . import doubao_export
+
+        print(doubao_export.format_human(output), end="")
+        for err in output.get("errors", []):
+            print(f"错误 [{err.get('asset')}]：{err.get('reason')}", file=sys.stderr)
+        for prob in output.get("problems", []):
+            print(f"问题：{prob}", file=sys.stderr)
+        if output.get("errors"):
+            print("存在未完成资产，退出码 3；已生成且通过结构校验的文件仍可使用。", file=sys.stderr)
+        return
     if "plan" in output:
         preview(output["plan"], sys.stdout)
     if output.get("stage") == "doctor":
@@ -401,7 +429,7 @@ def main():
         argument_parser.error = error
     args = argument_parser.parse_args([arg for arg in arguments if arg != "--json"])
     try:
-        code, output = dispatch(args)
+        code, output = dispatch(args, machine=machine)
     except p.PolicyError as exc:
         code, output = 4, {"stage": "policy_denied", "error": str(exc)}
     except p.InputError as exc:
