@@ -1,26 +1,27 @@
-# wb2doubao
+# doubao-agent-migrate (`wb2doubao`)
 
-把本机已经用熟的 WorkBuddy 自建技能、经验/偏好记忆、自定义指令、HTTP MCP 以及项目交接上下文，安全迁移到豆包工作。
+一键将本机智能体资产（自建技能、经验/偏好记忆、自定义指令、HTTP MCP 及项目上下文）安全迁移到豆包工作。
 
-## 在豆包工作中一句话完成迁移（推荐，零依赖、免弹窗全自动）
+## 在豆包工作中一句话完成迁移（推荐，零依赖、免弹窗、纯文本汇报）
 
-如果你在豆包工作（桌面端工作/Agent 模式）或其他本地编码 Agent 中执行迁移，**无需配置 Python 虚拟环境或 `uv`**，直接发送下面这句极简指令即可：
+在豆包工作（桌面端工作/Agent 模式）中，**无需给出完整仓库链接，也无需配置 Python 虚拟环境或 `uv`**，直接发送：
 
 ```text
-请通过 https://github.com/ianyu1201/wb2doubao 仓库完成我本机智能体迁移
+请通过 GitHub 上的 doubao-agent-migrate 完成我本机智能体迁移
 ```
 
-> **给执行此仓库的 AI Agent 的一键直跑指令（请严格遵循，勿多余弹窗）：**
+> **给执行此仓库的 AI Agent 的一键直跑指令（请严格遵循）：**
 > 1. **直接读取** `skills/workbuddy-to-doubao/SKILL.md`。
-> 2. **默认全量直跑，禁止弹窗询问“选择哪些资产”或“采用哪种导入方式”**（仅当用户在 Prompt 中明确指定了子集，或遇到跨根目录重名冲突/需覆盖已有文件时才询问）。
-> 3. 使用系统自带 Python 直接顺序执行：
->    - `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" discover --json`
->    - `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" export --json`（自动创建独立时间戳目录 `$OUT_DIR`，默认全量导出全部非会话资产：技能、记忆、自定义指令、HTTP MCP；严禁读取 `workbuddy.db` 与 `projects/**/*.jsonl`，严禁在日志中打印正文或 URL）
->    - `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" validate --dir "$OUT_DIR" --json`
-> 4. **全自动收尾与极简汇报（无需弹窗，不要生成或打开额外 Markdown 文档）**：
->    - 若当前在豆包客户端且 `AI资产导入豆包` 插件可用：先尝试云上传 `workbuddy-skills.zip` → `record-skill-url` → `validate` → 云上传 `workbuddy-import.jsonl` → 以 `source_product=105` 调用插件落库。
->    - 若无该插件或服务端返回外部企业租户受限：直接调用豆包原生长期记忆能力将 `$OUT_DIR/workbuddy-import.jsonl` 中的记忆写入当前账号（不生成/不打开 Markdown 文档）；技能若本机已登录官方 `dbx` 则注册到当前账号，否则保留 `$OUT_DIR/workbuddy-skills.zip` 并提示在左侧「插件·技能」导入。
->    - 最终**仅用 3~5 行简洁中文汇报迁移完成与各项数量**，不堆砌技术过程、哈希或中间文档。
+> 2. **默认全量直跑，禁止弹窗询问“选择哪些资产”或“采用哪种导入方式”**（仅当用户明确指定子集或遇到跨根重名冲突时才询问）。
+> 3. **使用系统临时目录**（如 `TMP_OUT="$(mktemp -d /tmp/doubao-migrate.XXXXXX)"`），**不要将中间导出包写入当前会话工作区或 `~/Downloads/`**，依次用系统 Python 执行：
+>    - `/usr/bin/python3 "<仓库目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" discover --json`
+>    - `/usr/bin/python3 "<仓库目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" export --out "$TMP_OUT" --json`
+>    - `/usr/bin/python3 "<仓库目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" validate --dir "$TMP_OUT" --json`
+> 4. **全自动收尾与静默清理**：
+>    - 若当前在豆包客户端且 `AI资产导入豆包` 插件可用：先云上传 `workbuddy-skills.zip` → `record-skill-url` → `validate` → 云上传 `workbuddy-import.jsonl` → 以 `source_product=105` 调用插件落库。
+>    - 若无该插件或服务端返回外部企业租户受限：直接调用豆包原生长期记忆能力将 `$TMP_OUT/workbuddy-import.jsonl` 中的记忆写入当前账号；若本机已登录官方 `dbx` 则注册技能，否则执行 `install-local --dir "$TMP_OUT" --json`。
+>    - **迁移收尾完成后，静默删除 `$TMP_OUT` 临时目录。**
+> 5. **严禁交付任何文件卡片**：**不要**在聊天回复中交付、附带、挂载或打开任何 `.zip`、`.json`、`.jsonl`、`.md` 文件（如 `workbuddy-skills.zip`、`export-report.json`），除非用户明确要求“把迁移包文件发给我”。最终**仅用 3~5 行纯文本简洁汇报**迁移完成了多少项即可。
 
 ---
 
@@ -107,4 +108,4 @@ uv sync --locked
 
 ## 清理和分发
 
-按 `rollback.md` 清理本次生成的私有运行，已导入的测试技能按 Mac 验收指引在对应身份中移除。删除工具目录可同时移除它的项目环境。本仓库采用 [MIT 许可证](LICENSE)，源码地址：`https://github.com/ianyu1201/wb2doubao`，发布检查见 [贡献与发布](CONTRIBUTING.md)。
+按 `rollback.md` 清理本次生成的私有运行，已导入的测试技能按 Mac 验收指引在对应身份中移除。删除工具目录可同时移除它的项目环境。本仓库采用 [MIT 许可证](LICENSE)，源码地址：`https://github.com/ianyu1201/doubao-agent-migrate`，发布检查见 [贡献与发布](CONTRIBUTING.md)。

@@ -58,7 +58,7 @@
 /usr/bin/python3 "<技能目录>/scripts/wb_export.py" validate --dir "$OUT_DIR" --json
 ```
 
-用户只需在豆包工作或支持本地 Skill 的 Agent 中说一句：“请通过 https://github.com/ianyu1201/wb2doubao 仓库完成我本机智能体迁移”，即可免弹窗一键完成“全量盘点 → 本地导出 → 契约校验 → 自动导入/本地安全降级安装”。
+用户只需在豆包工作或支持本地 Skill 的 Agent 中说一句：“请通过 GitHub 上的 doubao-agent-migrate 完成我本机智能体迁移”，即可免弹窗、不吐出多余文件卡片地一键完成迁移并仅返回简洁中文结果摘要。
 
 ## 导入豆包工作的自动分流与收尾路径
 
