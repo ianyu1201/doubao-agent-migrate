@@ -63,9 +63,33 @@ def _bounded_limit(name: str, default: int, minimum: int) -> int:
     return default
 
 
-MAX_FILE_BYTES = _bounded_limit("MAX_FILE_BYTES", 2 * 1024 * 1024, 1024)
-MAX_TOTAL_BYTES = _bounded_limit("MAX_TOTAL_BYTES", 24 * 1024 * 1024, 1024 * 1024)
-MAX_ENTRIES = _bounded_limit("MAX_ENTRIES", 512, 16)
+MAX_FILE_BYTES = _bounded_limit("MAX_FILE_BYTES", 16 * 1024 * 1024, 1024)
+MAX_TOTAL_BYTES = _bounded_limit("MAX_TOTAL_BYTES", 100 * 1024 * 1024, 1024 * 1024)
+MAX_ENTRIES = _bounded_limit("MAX_ENTRIES", 4096, 16)
+
+# 技能打包时自动剔除的可再生运行态缓存、依赖目录与系统垃圾文件（大小写不敏感匹配）
+EXCLUDED_SKILL_DIRS = {
+    "__macosx",
+    "__pycache__",
+    ".git",
+    ".venv",
+    "venv",
+    "node_modules",
+    ".cache",
+    ".edge-profile",
+    ".chrome-profile",
+    ".chromium-profile",
+    ".playwright",
+    "cache",
+    "gpucache",
+    "code cache",
+    "grshadercache",
+    "dawngraphitecache",
+    "dawnwebgpucache",
+    "blob_storage",
+}
+EXCLUDED_SKILL_FILES = {".ds_store", "thumbs.db"}
+EXCLUDED_SKILL_SUFFIXES = {".pyc", ".pyo", ".pma"}
 
 
 class ContractPolicyError(Exception):
@@ -807,12 +831,15 @@ def _resolve_duplicate_skill(
     )
 
 
-def _collect_skill_files(skill_item: dict, remaining_budget: int) -> tuple[list[tuple[Path, str, bytes]], int]:
-    """收集单个技能目录下的所有常规文件（拒绝符号链接，排除 .DS_Store 与 __MACOSX）。"""
+def _collect_skill_files(
+    skill_item: dict, remaining_budget: int
+) -> tuple[list[tuple[Path, str, bytes]], int, int]:
+    """收集单个技能目录下的所有常规文件（自动跳过可再生运行态缓存，拒绝真实资源中的符号链接）。"""
     base: Path = skill_item["path"]
     root_name: str = skill_item["name"]
     collected: list[tuple[Path, str, bytes]] = []
     entry_count = 0
+    excluded_cache = 0
 
     pending = [base]
     while pending:
@@ -821,9 +848,14 @@ def _collect_skill_files(skill_item: dict, remaining_budget: int) -> tuple[list[
         children = sorted(current.iterdir(), key=lambda p: p.name)
         for child in children:
             rel_parts = child.relative_to(base).parts
-            if any(part == "__MACOSX" for part in rel_parts):
+            name_low = _casefold_key(child.name)
+            if any(_casefold_key(part) in EXCLUDED_SKILL_DIRS for part in rel_parts):
+                excluded_cache += 1
                 continue
-            if child.name == ".DS_Store":
+            if name_low in EXCLUDED_SKILL_FILES or any(
+                name_low.endswith(ext) for ext in EXCLUDED_SKILL_SUFFIXES
+            ):
+                excluded_cache += 1
                 continue
             if child.is_symlink():
                 raise ContractPolicyError(
@@ -845,7 +877,7 @@ def _collect_skill_files(skill_item: dict, remaining_budget: int) -> tuple[list[
                 raise ContractPolicyError(f"技能 {root_name} 含非常规文件：{child.name}")
 
     collected.sort(key=lambda row: row[1])
-    return collected, remaining_budget
+    return collected, remaining_budget, excluded_cache
 
 
 def build_skill_zip(
@@ -864,8 +896,10 @@ def build_skill_zip(
 
     remaining = MAX_TOTAL_BYTES
     all_entries: list[tuple[str, bytes]] = []
+    total_excluded_cache = 0
     for item in chosen_skills:
-        files, remaining = _collect_skill_files(item, remaining)
+        files, remaining, excluded_cnt = _collect_skill_files(item, remaining)
+        total_excluded_cache += excluded_cnt
         for _, arcname, payload in files:
             all_entries.append((arcname, payload))
 
@@ -906,6 +940,7 @@ def build_skill_zip(
         "count": len(chosen_skills),
         "names": [item["name"] for item in chosen_skills],
         "sources": [{"name": item["name"], "kind": item["kind"]} for item in chosen_skills],
+        "excluded_cache_entries": total_excluded_cache,
         "sha256": sha256_file(zip_path),
     }
 
@@ -1829,8 +1864,8 @@ def install_local_fallback(
         _overlaps(repo_root, skills_dest) or _overlaps(skills_dest, repo_root)
     ):
         raise ContractPolicyError("目标技能安装目录不得位于 wb2doubao 代码仓库内")
-    if any(_casefold_key(part) == "application support" for part in skills_dest.parts):
-        raise ContractPolicyError("禁止直接写入 Application Support 私有配置目录")
+    if any(_casefold_key(part) in {"application support", "appdata"} for part in skills_dest.parts):
+        raise ContractPolicyError("禁止直接写入系统私有应用数据目录（Application Support / AppData）")
     assert_no_symlink_chain(skills_dest)
 
     zip_path = directory / SKILL_ZIP_NAME

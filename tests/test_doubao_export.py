@@ -610,11 +610,17 @@ def test_install_local_fallback_safe_non_overwrite_and_handover(fake_wb, tmp_pat
     existing_skill = target_skills / "buddy-alpha"
     write_item(existing_skill / "SKILL.md", "EXISTING_KEEP_ME")
 
-    # 1. 禁止安装到 Application Support 私有目录或代码仓库内（退出码 4）
+    # 1. 禁止安装到 macOS Application Support、Windows AppData 或代码仓库内（退出码 4）
     run_wb_cli(
         "install-local",
         "--dir", out,
         "--target-skills-dir", tmp_path / "Library" / "Application Support" / "DoubaoWork" / "skills",
+        expected=4,
+    )
+    run_wb_cli(
+        "install-local",
+        "--dir", out,
+        "--target-skills-dir", tmp_path / "AppData" / "Local" / "DoubaoWork" / "skills",
         expected=4,
     )
     run_wb_cli(
@@ -654,5 +660,35 @@ def test_install_local_fallback_safe_non_overwrite_and_handover(fake_wb, tmp_pat
     )
     assert set(res_ov["installed_skills"]) == {"buddy-alpha", "connector-westock-mcp"}
     assert "Alpha" in (existing_skill / "SKILL.md").read_text("utf-8")
+
+
+def test_skill_export_excludes_runtime_caches_and_supports_business_templates(tmp_path):
+    wb = tmp_path / ".workbuddy"
+    out = tmp_path / "cache-test-out"
+    skill_dir = wb / "skills" / "quote-and-browser-skill"
+    write_item(skill_dir / "SKILL.md", "---\nname: quote\ndescription: d\n---\n# Quote\n")
+    # 模拟 2.6 MiB 正常业务 Word 模板（超过旧 2 MiB 限制、小于新 16 MiB 限制）
+    write_item(skill_dir / "templates" / "quote.docx", b"PK" + b"\x00" * (2_600_000))
+    # 模拟 18 MiB 浏览器运行态缓存 .edge-profile/BrowserMetrics-spare.pma 及 node_modules 符号链接
+    write_item(
+        skill_dir / "scripts" / ".edge-profile" / "BrowserMetrics-spare.pma",
+        b"X" * (18 * 1024 * 1024),
+    )
+    write_item(skill_dir / "scripts" / ".cache" / "media" / "img.bin", b"cached")
+    write_item(skill_dir / "scripts" / "__pycache__" / "mod.cpython-312.pyc", b"pyc")
+    write_item(skill_dir / "scripts" / "GPUCache" / "data_0", b"gpu")
+    (skill_dir / "scripts" / "node_modules" / ".bin").mkdir(parents=True)
+    os.symlink(tmp_path, skill_dir / "scripts" / "node_modules" / ".bin" / "broken-link")
+
+    code, rep, stderr = run_wb_cli("export", "--source", wb, "--out", out, "--only", "skill", expected=0)
+    assert code == 0, stderr
+    assert rep["skills"]["excluded_cache_entries"] >= 5
+    with zipfile.ZipFile(out / "workbuddy-skills.zip", "r") as zf:
+        names = set(zf.namelist())
+        assert "quote-and-browser-skill/SKILL.md" in names
+        assert "quote-and-browser-skill/templates/quote.docx" in names
+        assert not any(".edge-profile" in n or ".cache" in n or "node_modules" in n or ".pyc" in n or "GPUCache" in n for n in names)
+    run_wb_cli("validate", "--dir", out, expected=0)
+
 
 

@@ -15,7 +15,8 @@ metadata:
 
 ## 安全与能力边界（必须严格遵守）
 
-- **只读源目录**：仅只读访问 `~/.workbuddy` 下的固定非会话路径（`skills/`、`connectors/skills/`、`memory/*.md`、`SOUL.md`、`app/app-config.json`、`connectors/{<uuid>,default}/mcp.json`）；绝不修改或删除任何源数据，拒绝符号链接越界，**严禁写入 `~/Library/Application Support/` 下的任何豆包私有 Profile 或数据库**。
+- **只读源目录**：仅只读访问 `~/.workbuddy` 下的固定非会话路径（`skills/`、`connectors/skills/`、`memory/*.md`、`SOUL.md`、`app/app-config.json`、`connectors/{<uuid>,default}/mcp.json`）；绝不修改或删除任何源数据，拒绝符号链接越界，**严禁写入 macOS `Application Support` 或 Windows `AppData` 下的任何豆包私有 Profile 或数据库**。
+- **自动剔除可再生缓存**：打包技能时内置过滤浏览器与依赖运行态缓存（如 `.edge-profile/`、`.cache/`、`node_modules/`、`__pycache__/`、`.venv/`、`Cache/`、`GPUCache/`、`*.pyc`、`*.pma`），保留真实源码、脚本与业务模板（单文件默认支持至 16 MiB）。
 - **不碰会话数据**：**严禁读取** `workbuddy.db`、`sessions/`、`projects/**/*.jsonl` 等会话数据库或事件流；本技能不导出历史会话（`asset_type=6`）与项目（`5`），不处理增量游标 `next_cursor`。
 - **不逆向、不伪造**：不猜测豆包内部 AGW 接口、不使用 `curl` 或浏览器自动化携带 Cookie 模拟导入、不扫描或落盘 `pc_uuid`，不伪造 `source_product` 来绕过租户限制。
 - **零正文泄露**：**严禁**在对话回复、终端日志或 `export-report.json` 中打印记忆正文、`SOUL.md` 正文、`customPrompt` 正文、MCP URL、Headers、Token 或云上传 URL；只汇报资产名称、条数、输出路径、SHA-256 与跳过/错误原因。
@@ -57,7 +58,7 @@ TMP_OUT="$(mktemp -d /tmp/doubao-migrate.XXXXXX)"
    - 云上传 `workbuddy-import.jsonl` 取得 `asset_url`，由客户端上下文解析 `pc_uuid`（不打印、不落盘），以 `source_product=105` 调用插件落库。
 2. **外部企业租户受限或无插件时的自动收尾**：
    - 当插件不可用或服务端返回租户受限（如 `asset import is only available to ByteDance enterprise accounts` / `source_product does not match` / `state=5`）时，**绝不伪造 `source_product`**：
-     - **记忆与自定义指令**：直接通过豆包当前会话的**原生长期记忆写入能力**，从 `$TMP_OUT/workbuddy-import.jsonl` 写入当前账号长期记忆（不在对话中打印隐私正文）；
+     - **记忆与自定义指令**：读取 `$TMP_OUT/workbuddy-import.jsonl`，先**脱敏过滤**其中的 API Key、Token、密码、邮箱与明显过期的旧设备路径，与当前豆包已有记忆去重后，通过豆包原生长期记忆能力写入稳定规则（不在对话中打印隐私正文）；若记忆服务提示**已达到偏好容量上限**，**严禁删除或覆盖用户已有记忆**，可将脱敏提炼后的稳定规则写入目标技能目录下的 `workbuddy-memory-handover/SKILL.md` 兜底，并在汇报中一句话说明。
      - **技能**：若本机已安装并登录官方 `dbx` CLI，优先通过插件预览注册到当前账号使新会话自动加载；否则执行 `install-local --dir "$TMP_OUT" --json`。
 3. **静默清理中间临时目录**：
    - 只要用户没有显式要求保留或导出本地包，完成后立即执行 `rm -rf "$TMP_OUT"` 清理临时 ZIP/JSONL/回执文件。

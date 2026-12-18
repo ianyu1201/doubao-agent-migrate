@@ -19,7 +19,7 @@
 >    - `/usr/bin/python3 "<仓库目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" validate --dir "$TMP_OUT" --json`
 > 4. **全自动收尾与静默清理**：
 >    - 若当前在豆包客户端且 `AI资产导入豆包` 插件可用：先云上传 `workbuddy-skills.zip` → `record-skill-url` → `validate` → 云上传 `workbuddy-import.jsonl` → 以 `source_product=105` 调用插件落库。
->    - 若无该插件或服务端返回外部企业租户受限：直接调用豆包原生长期记忆能力将 `$TMP_OUT/workbuddy-import.jsonl` 中的记忆写入当前账号；若本机已登录官方 `dbx` 则注册技能，否则执行 `install-local --dir "$TMP_OUT" --json`。
+>    - 若无该插件或服务端返回外部企业租户受限：先对 `$TMP_OUT/workbuddy-import.jsonl` 中的记忆做脱敏去重（剔除密钥/过期路径）再通过豆包原生长期记忆能力写入当前账号（若遇记忆容量上限，严禁覆盖已有记忆，可存档至 `workbuddy-memory-handover/SKILL.md` 兜底）；技能若本机已登录官方 `dbx` 则注册到当前账号，否则执行 `install-local --dir "$TMP_OUT" --json`。
 >    - **迁移收尾完成后，静默删除 `$TMP_OUT` 临时目录。**
 > 5. **严禁交付任何文件卡片**：**不要**在聊天回复中交付、附带、挂载或打开任何 `.zip`、`.json`、`.jsonl`、`.md` 文件（如 `workbuddy-skills.zip`、`export-report.json`），除非用户明确要求“把迁移包文件发给我”。最终**仅用 3~5 行纯文本简洁汇报**迁移完成了多少项即可。
 
