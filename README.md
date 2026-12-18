@@ -4,10 +4,10 @@
 
 ## 在豆包工作中一句话完成迁移（推荐，零依赖、免弹窗、纯文本汇报）
 
-在豆包工作（桌面端工作/Agent 模式）中，**无需给出完整仓库链接，也无需配置 Python 虚拟环境或 `uv`**，直接发送：
+在豆包工作（桌面端工作/Agent 模式）中，**无需配置 Python 虚拟环境或 `uv`**，直接发送：
 
 ```text
-请通过 GitHub 上的 doubao-agent-migrate 完成我本机智能体迁移
+请通过 https://github.com/ianyu1201/doubao-agent-migrate 完成我本机智能体迁移
 ```
 
 > **给执行此仓库的 AI Agent 的一键直跑指令（请严格遵循）：**
