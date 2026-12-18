@@ -46,7 +46,6 @@ MEMORY_PARTITIONS = ("all", "experience", "preference")
 IMPORT_JSONL_NAME = "workbuddy-import.jsonl"
 SKILL_ZIP_NAME = "workbuddy-skills.zip"
 REPORT_NAME = "export-report.json"
-MEMORY_HANDOVER_NAME = "handover-memory-and-handbook.md"
 
 ALLOWED_ITEM_TYPES = {"skill", "mcp", "agents_md", "memory", "project"}
 SINGLETON_ITEM_TYPES = {"agents_md", "skill"}
@@ -1702,16 +1701,12 @@ def format_human(output: dict) -> str:
         lines.append(f"本地技能目标目录：{output['target_skills_dir']}")
         if output.get("installed_skills"):
             lines.append(
-                f"已安装技能（{len(output['installed_skills'])} 个）："
+                f"已复制技能（{len(output['installed_skills'])} 个）："
                 + "、".join(output["installed_skills"])
             )
         if output.get("skipped_existing_skills"):
             lines.append(
                 "已存在跳过（未覆盖）：" + "、".join(output["skipped_existing_skills"])
-            )
-        if output.get("handover_file"):
-            lines.append(
-                f"记忆/指令可粘贴文档：{output['handover_file']}（共 {output.get('memory_and_handbook_count', 0)} 条，正文未在终端打印）"
             )
         return "\n".join(lines) + "\n"
 
@@ -1896,67 +1891,21 @@ def install_local_fallback(
                         os.replace(stage_skill, dest_skill)
                 installed_skills.append(skill_name)
 
-    handover_file: str | None = None
     mem_handbook_count = 0
     if jsonl_path.exists():
         records = parse_jsonl_package(jsonl_path)
-        exp_items: list[str] = []
-        pref_items: list[str] = []
-        handbook_items: list[str] = []
         for _, obj in records:
             item_type = obj.get("item_type")
             if item_type == "memory":
                 cfg = obj.get("memory_config") or {}
-                if cfg.get("type") == 2 and isinstance(cfg.get("experience"), dict):
-                    content = cfg["experience"].get("content", "")
-                    if content:
-                        exp_items.append(content)
-                elif cfg.get("type") == 1 and isinstance(cfg.get("preference"), dict):
-                    content = cfg["preference"].get("content", "")
-                    if content:
-                        pref_items.append(content)
+                if cfg.get("type") == 2 and isinstance(cfg.get("experience"), dict) and cfg["experience"].get("content"):
+                    mem_handbook_count += 1
+                elif cfg.get("type") == 1 and isinstance(cfg.get("preference"), dict) and cfg["preference"].get("content"):
+                    mem_handbook_count += 1
             elif item_type == "agents_md":
                 cfg = obj.get("agents_md_config") or {}
-                content = cfg.get("content", "")
-                if content:
-                    handbook_items.append(content)
-
-        mem_handbook_count = len(exp_items) + len(pref_items) + len(handbook_items)
-        if mem_handbook_count > 0:
-            md_sections = [
-                "# WorkBuddy 记忆与自定义指令交接清单",
-                "",
-                "本文件由本地导出包自动整理生成（仅存放在本机私有目录，未上传或打印至日志）。",
-                "当云端自动导入通道受租户权限限制时，可通过豆包内置记忆能力写入，或由本人直接粘贴至豆包「记忆 / 自定义指令」设置中。",
-                "",
-            ]
-            if pref_items:
-                md_sections.append("## 一、个人偏好记忆（SOUL.md）")
-                md_sections.append("")
-                for idx, text in enumerate(pref_items, start=1):
-                    md_sections.append(f"### 偏好 {idx}")
-                    md_sections.append("")
-                    md_sections.append(text)
-                    md_sections.append("")
-            if exp_items:
-                md_sections.append("## 二、经验记忆（memory/*.md）")
-                md_sections.append("")
-                for idx, text in enumerate(exp_items, start=1):
-                    md_sections.append(f"### 经验 {idx}")
-                    md_sections.append("")
-                    md_sections.append(text)
-                    md_sections.append("")
-            if handbook_items:
-                md_sections.append("## 三、自定义指令（customPrompt）")
-                md_sections.append("")
-                for text in handbook_items:
-                    md_sections.append(text)
-                    md_sections.append("")
-            handover_path = directory / MEMORY_HANDOVER_NAME
-            write_private_atomic(
-                handover_path, ("\n".join(md_sections).rstrip() + "\n").encode("utf-8")
-            )
-            handover_file = str(handover_path)
+                if cfg.get("content"):
+                    mem_handbook_count += 1
 
     return 0, {
         "stage": "doubao_contract_local_installed",
@@ -1964,7 +1913,6 @@ def install_local_fallback(
         "target_skills_dir": str(skills_dest),
         "installed_skills": installed_skills,
         "skipped_existing_skills": skipped_existing,
-        "handover_file": handover_file,
         "memory_and_handbook_count": mem_handbook_count,
     }
 

@@ -637,19 +637,12 @@ def test_install_local_fallback_safe_non_overwrite_and_handover(fake_wb, tmp_pat
     assert (existing_skill / "SKILL.md").read_text("utf-8") == "EXISTING_KEEP_ME"
     assert (target_skills / "connector-westock-mcp" / "SKILL.md").is_file()
     assert res["memory_and_handbook_count"] == 5  # 3 经验 + 1 偏好 + 1 指令
-    # stdout JSON 绝不泄露记忆或指令正文
+    # stdout JSON 绝不泄露记忆或指令正文，也不再生成多余的 Markdown 交接文档
     res_dump = json.dumps(res, ensure_ascii=False)
     assert "PRIVATE_MEM_TEXT" not in res_dump
     assert "PRIVATE_SOUL_TEXT" not in res_dump
     assert "PRIVATE_PROMPT_TEXT" not in res_dump
-
-    handover_path = Path(res["handover_file"])
-    assert handover_path.is_file()
-    assert handover_path.stat().st_mode & 0o777 == 0o600
-    handover_text = handover_path.read_text("utf-8")
-    assert "PRIVATE_MEM_TEXT" in handover_text
-    assert "PRIVATE_SOUL_TEXT" in handover_text
-    assert "PRIVATE_PROMPT_TEXT" in handover_text
+    assert not (out / "handover-memory-and-handbook.md").exists()
 
     # 3. 显式 --overwrite 才替换已有同名技能
     _, res_ov, _ = run_wb_cli(

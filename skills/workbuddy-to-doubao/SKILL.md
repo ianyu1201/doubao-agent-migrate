@@ -52,34 +52,24 @@ metadata:
 
 退出码语义：`0` 达成；`2` 参数错误；`3` 冲突/重名未消歧/源格式损坏/部分失败（如 stdio MCP 不支持，已通过校验的其他资产仍可继续使用，严禁未经确认自动加 `--overwrite`）；`4` 安全策略拒绝。
 
-### 3. 全自动导入收尾（云端插件 → 外部租户自动降级）
+### 3. 全自动导入收尾（零弹窗、不生成多余文档）
 
-通过 `validate` 后，直接按宿主能力自动完成导入，**无需停下来让用户选择方案**：
+通过 `validate` 后，直接按宿主能力完成迁移收尾，**不要停下来让用户选择方案，不要额外生成或打开任何 Markdown 交接文档**：
 
 1. **优先尝试豆包官方云端落库（若当前在豆包客户端且具备「AI资产导入豆包」插件 + 云上传能力）**：
-   - 若存在 `workbuddy-skills.zip`，调用客户端云文件上传能力上传该 ZIP，拿到真实非空 URL 后原子写入并复验（不打印该 URL）：
-     ```bash
-     /usr/bin/python3 "<技能目录>/scripts/wb_export.py" record-skill-url \
-       --dir "$OUT_DIR" --zip-url "$UPLOADED_ZIP_URL" --json
-     /usr/bin/python3 "<技能目录>/scripts/wb_export.py" validate --dir "$OUT_DIR" --json
-     ```
-   - 云上传 `workbuddy-import.jsonl` 取得 `asset_url`，由客户端上下文解析 `pc_uuid`（不打印、不落盘），以 `source_product=105`、本次实际导出的 `asset_types`、`session_url_list=[]`、`next_asset_cursors=[]` 调用 `AI资产导入豆包` 插件。
-   - 若插件明确返回导入成功，直接跳到第 4 步汇报结果。
-2. **外部企业租户受限或无插件时，立即自动降级为本地安全安装（无需询问用户）**：
-   - 当 `AI资产导入豆包` 插件不存在，或服务端返回租户/模式拒绝（例如 `asset import is only available to ByteDance enterprise accounts`、`source_product does not match source_mode`、或任务落入 `state=5` 失败）时，**绝不伪造其他 `source_product` 绕过校验**，立即执行：
-     ```bash
-     /usr/bin/python3 "<技能目录>/scripts/wb_export.py" install-local --dir "$OUT_DIR" --json
-     ```
-   - 该命令会自动将已校验的技能安全解压安装至用户公开技能目录（优先 `~/DoubaoWork/skills`，其次 `~/Doubao/skills`，**跳过已存在同名目录、绝不覆盖、绝不触碰 `Application Support` 私有库**），并在 `$OUT_DIR/` 私有目录生成 `handover-memory-and-handbook.md`（权限 `0600`，不打印正文）。
-   - 若当前豆包客户端会话具备**原生记忆写入工具**，直接读取 `$OUT_DIR/handover-memory-and-handbook.md` 将非空记忆/偏好写入当前账号记忆（不在对话回复中回显隐私正文）；若无原生记忆写入工具，则在最终总结中直接告知用户该文件路径（可在豆包「记忆 / 自定义指令」设置中一键粘贴，或在「设置 → 数据管理 → 数据导入与同步」导入标准包）。
+   - 若存在 `workbuddy-skills.zip`，云上传该 ZIP 后执行 `record-skill-url` 与 `validate`（不打印 URL）；
+   - 云上传 `workbuddy-import.jsonl` 取得 `asset_url`，由客户端上下文解析 `pc_uuid`（不打印、不落盘），以 `source_product=105` 调用插件落库。
+   - 若插件明确返回导入成功，直接跳到第 4 步极简汇报。
+2. **外部企业租户受限或无插件时的自动收尾**：
+   - 当插件不可用或服务端返回租户受限（如 `asset import is only available to ByteDance enterprise accounts` / `source_product does not match` / `state=5`）时，**绝不伪造 `source_product`**：
+     - **记忆与自定义指令**：直接通过豆包当前会话的**原生长期记忆写入能力**，从 `$OUT_DIR/workbuddy-import.jsonl` 写入当前账号长期记忆（不在对话中打印隐私正文，不生成或打开额外 Markdown 文档）；
+     - **技能**：若本机已安装并登录官方 `dbx` CLI，优先通过插件预览注册到当前账号使新会话自动加载；否则保留已校验的 `$OUT_DIR/workbuddy-skills.zip`（**不要**声称复制到 `~/DoubaoWork/skills` 后新会话会自动加载，因为豆包工作只加载云端同步的工作区 `.skills` 目录），在汇报中用一句话提示可在左侧「插件·技能」导入。
 
-### 4. 一次性汇报最终结果
+### 4. 极简结果汇报（只报结果与数量）
 
-用简洁中文表格向用户汇报：
-- 本地迁移包路径 `$OUT_DIR` 及产物校验状态（ZIP、JSONL、SHA-256、跳过项）；
-- 最终采用的导入方式（云端插件落库成功 / 外部租户已自动降级安装至 `~/DoubaoWork/skills`）；
-- 已安装或因重名跳过的技能名称，以及记忆写入/交接文件路径（`handover-memory-and-handbook.md`）；
-- 如技能包含明显运行依赖（如 Node/Python 脚本），顺带做一句简短提醒。
+用 **3~5 行简洁中文** 直接告诉用户迁移已完成及迁移了多少内容，**不要展开技术过程、哈希值或长篇表格，不要自动打开任何本地文档**：
+- 已完成项与数量（例如：已写入 X 条长期记忆、已打包/安装 Y 个技能、Z 个自定义指令/MCP）；
+- 如有未自动加载的技能（外部企业租户限制）或未覆盖项（历史对话列表由云端托管暂不支持跨产品导入），仅用一句简短说明带过。
 
 ## 输出目录结构
 

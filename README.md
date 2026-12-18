@@ -17,9 +17,10 @@
 >    - `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" discover --json`
 >    - `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" export --json`（自动创建独立时间戳目录 `$OUT_DIR`，默认全量导出全部非会话资产：技能、记忆、自定义指令、HTTP MCP；严禁读取 `workbuddy.db` 与 `projects/**/*.jsonl`，严禁在日志中打印正文或 URL）
 >    - `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" validate --dir "$OUT_DIR" --json`
-> 4. **全自动导入收尾（双轨无缝降级，无需中断让用户三选一）**：
->    - 若当前在豆包客户端且具备 `AI资产导入豆包` 插件与云文件上传能力：先尝试云上传 `workbuddy-skills.zip` → `record-skill-url` → 重新 `validate` → 云上传 `workbuddy-import.jsonl` → 以 `source_product=105` 调用插件落库。
->    - 若无该插件，或服务端因非字节内部租户拒绝落库（如返回 `asset import is only available to ByteDance enterprise accounts` / `source_product does not match` / `state=5`）：**立即自动降级执行** `/usr/bin/python3 "<仓库或技能目录>/skills/workbuddy-to-doubao/scripts/wb_export.py" install-local --dir "$OUT_DIR" --json`，将技能无覆盖安装至 `~/DoubaoWork/skills`（或 `~/Doubao/skills`），并在 `$OUT_DIR/` 生成私有 `handover-memory-and-handbook.md`；随后若当前豆包会话支持原生记忆写入工具则直接写入记忆，否则在最终汇总中给出该文件路径与后续说明即可。
+> 4. **全自动收尾与极简汇报（无需弹窗，不要生成或打开额外 Markdown 文档）**：
+>    - 若当前在豆包客户端且 `AI资产导入豆包` 插件可用：先尝试云上传 `workbuddy-skills.zip` → `record-skill-url` → `validate` → 云上传 `workbuddy-import.jsonl` → 以 `source_product=105` 调用插件落库。
+>    - 若无该插件或服务端返回外部企业租户受限：直接调用豆包原生长期记忆能力将 `$OUT_DIR/workbuddy-import.jsonl` 中的记忆写入当前账号（不生成/不打开 Markdown 文档）；技能若本机已登录官方 `dbx` 则注册到当前账号，否则保留 `$OUT_DIR/workbuddy-skills.zip` 并提示在左侧「插件·技能」导入。
+>    - 最终**仅用 3~5 行简洁中文汇报迁移完成与各项数量**，不堆砌技术过程、哈希或中间文档。
 
 ---
 
